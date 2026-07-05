@@ -1,0 +1,69 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Production overrides for AWS ECS / Fargate deployment.
+# Use together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+#
+# Changes from base:
+#   • Image pulled from ECR instead of built locally
+#   • Secrets sourced from AWS Secrets Manager via ECS secret injection
+#   • EFS-backed volumes for persistent SQLite + logs
+#   • Logging driver → awslogs (CloudWatch)
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  agent:
+    # Replace <account-id> and <region> with your values.
+    # Set IMAGE_TAG in CI/CD pipeline (defaults to "latest").
+    image: "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/tatkal-booking-agent:${IMAGE_TAG:-latest}"
+    build: !reset null         # do not build locally in prod
+    environment:
+      - NODE_ENV=production
+      - HEADLESS=true
+      - DB_PATH=/app/data/tatkal.db
+      - LOG_DIR=/app/logs
+    # Secrets injected by ECS task definition from AWS Secrets Manager.
+    # Listed here as documentation; actual injection is in task-definition.json.
+    # - OPENAI_API_KEY        (arn:aws:secretsmanager:…:tatkal/openai_api_key)
+    # - IRCTC_USERNAME        (arn:aws:secretsmanager:…:tatkal/irctc_username)
+    # - IRCTC_PASSWORD        (arn:aws:secretsmanager:…:tatkal/irctc_password)
+    # - TELEGRAM_BOT_TOKEN    (arn:aws:secretsmanager:…:tatkal/telegram_bot_token)
+    logging:
+      driver: awslogs
+      options:
+        awslogs-group: "/ecs/tatkal-agent"
+        awslogs-region: "${AWS_REGION:-ap-south-1}"
+        awslogs-stream-prefix: "agent"
+    volumes:
+      # EFS mount points — defined in ECS task definition as EFS volumes.
+      # On local override these still bind to named volumes from base compose.
+      - tatkal-data:/app/data
+      - tatkal-logs:/app/logs
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+        reservations:
+          cpus: "0.5"
+          memory: 1G
+
+  scheduler:
+    image: "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/tatkal-booking-agent:${IMAGE_TAG:-latest}"
+    build: !reset null
+    environment:
+      - NODE_ENV=production
+      - HEADLESS=true
+      - DB_PATH=/app/data/tatkal.db
+      - LOG_DIR=/app/logs
+    logging:
+      driver: awslogs
+      options:
+        awslogs-group: "/ecs/tatkal-scheduler"
+        awslogs-region: "${AWS_REGION:-ap-south-1}"
+        awslogs-stream-prefix: "scheduler"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G

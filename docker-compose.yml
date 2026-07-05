@@ -1,0 +1,99 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Tatkal Booking Agent — Docker Compose (local development / single-host)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Quick start:
+#   cp .env.example .env        # fill in your secrets
+#   docker compose up --build agent
+#
+# Services
+#   agent      — interactive CLI (stdin attached)
+#   scheduler  — fires booking at 10:00 AM, then exits
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Interactive chat agent ─────────────────────────────────────────────────
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: tatkal-booking-agent:latest
+    container_name: tatkal-agent
+    stdin_open: true          # keep stdin open for readline CLI
+    tty: true                 # allocate a pseudo-TTY
+    command: ["node", "src/agent/cli.js"]
+    volumes:
+      # Persist the SQLite DB and logs across container restarts
+      - tatkal-data:/app/data
+      - tatkal-logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - HEADLESS=true         # always headless inside container
+      - DB_PATH=/app/data/tatkal.db
+      - LOG_DIR=/app/logs
+    restart: "no"             # interactive — don't auto-restart
+
+  # ── Tatkal Timer / Scheduler ───────────────────────────────────────────────
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: tatkal-booking-agent:latest
+    container_name: tatkal-scheduler
+    command:
+      - node
+      - scripts/schedule-tatkal.js
+      - --from
+      - "${SCHED_FROM:-SBC}"
+      - --to
+      - "${SCHED_TO:-SC}"
+      - --date
+      - "${SCHED_DATE}"      # e.g. 2025-07-06
+      - --class
+      - "${SCHED_CLASS:-3A}"
+      - --passengers
+      - "${SCHED_PASSENGERS:-avinash}"
+    volumes:
+      - tatkal-data:/app/data
+      - tatkal-logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - HEADLESS=true
+      - DB_PATH=/app/data/tatkal.db
+      - LOG_DIR=/app/logs
+    profiles:
+      - scheduler             # only starts when: docker compose --profile scheduler up
+    restart: "no"
+
+  # ── Passenger management utility (run once) ────────────────────────────────
+  manage:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: tatkal-booking-agent:latest
+    container_name: tatkal-manage
+    stdin_open: true
+    tty: true
+    command: ["node", "scripts/manage-passengers.js", "${MANAGE_CMD:-list}"]
+    volumes:
+      - tatkal-data:/app/data
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/app/data/tatkal.db
+    profiles:
+      - manage
+    restart: "no"
+
+# ── Named volumes ──────────────────────────────────────────────────────────────
+volumes:
+  tatkal-data:
+    driver: local
+  tatkal-logs:
+    driver: local

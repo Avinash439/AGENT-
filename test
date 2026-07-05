@@ -1,0 +1,89 @@
+🚀 First-time setup
+# 1. Install dependencies
+npm install
+
+# 2. Install Chromium browser for Playwright
+npx playwright install chromium
+
+# 3. Create your .env file
+cp .env.example .env
+
+Then open .env and fill in these three at minimum:
+
+OPENAI_API_KEY=sk-...
+IRCTC_USERNAME=your_irctc_username
+IRCTC_PASSWORD=your_irctc_password
+
+🗄️ Database
+# Create tables + seed stations (run once)
+npm run setup-db
+
+🧪 Testing
+# Smoke test — DB + station resolver + agent parser + notifications
+# No browser, no IRCTC login needed
+npm run test:smoke
+
+👤 Passenger management
+# Add a passenger (interactive prompts)
+node scripts/manage-passengers.js add
+
+# List all saved passengers
+node scripts/manage-passengers.js list
+
+# Delete a passenger
+node scripts/manage-passengers.js delete avinash
+
+🤖 Run the agent
+# Start the interactive chat agent
+npm run agent
+
+Then type naturally:
+
+Book Tatkal from Bangalore to Hyderabad tomorrow in 3AC for Avinash
+
+⏰ Schedule at 10 AM (Tatkal timer)
+# Fires the booking exactly at 10:00 AM
+node scripts/schedule-tatkal.js \
+  --from SBC \
+  --to SC \
+  --date 2025-07-07 \
+  --class 3A \
+  --passengers avinash
+
+🐳 Docker (local)
+# Build the image
+docker compose build
+
+# Run interactive agent
+docker compose up agent
+
+# Add a passenger inside Docker
+MANAGE_CMD=add docker compose --profile manage run -it --rm manage
+
+# List passengers inside Docker
+MANAGE_CMD=list docker compose --profile manage run --rm manage
+
+# Run smoke test inside the container
+docker compose run --rm agent node src/tests/smoke.js
+
+# Schedule inside Docker
+SCHED_FROM=SBC SCHED_TO=SC SCHED_DATE=2025-07-07 SCHED_CLASS=3A \
+SCHED_PASSENGERS=avinash \
+docker compose --profile scheduler up scheduler
+
+📋 Logs
+# Follow live logs
+tail -f logs/agent.log
+
+# Show errors only
+grep '"level":"error"' logs/agent.log
+
+# Show all PNRs
+grep 'PNR' logs/agent.log
+
+🔒 Security audit
+# Check for vulnerabilities
+npm audit
+
+# Should show: found 0 vulnerabilities
+

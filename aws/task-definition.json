@@ -1,0 +1,104 @@
+{
+  "family": "tatkal-scheduler",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "1024",
+  "memory": "2048",
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/ecsTaskExecutionRole",
+  "taskRoleArn":      "arn:aws:iam::<ACCOUNT_ID>:role/ecsTaskRole",
+  "containerDefinitions": [
+    {
+      "name": "tatkal-scheduler",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/tatkal-booking-agent:latest",
+      "essential": true,
+      "command": [
+        "node", "scripts/schedule-tatkal.js",
+        "--from",       "SBC",
+        "--to",         "SC",
+        "--date",       "<TRAVEL_DATE>",
+        "--class",      "3A",
+        "--passengers", "avinash",
+        "--hour",       "10",
+        "--minute",     "0"
+      ],
+      "environment": [
+        { "name": "NODE_ENV",   "value": "production" },
+        { "name": "HEADLESS",   "value": "true" },
+        { "name": "DB_PATH",    "value": "/app/data/tatkal.db" },
+        { "name": "LOG_DIR",    "value": "/app/logs" },
+        { "name": "AWS_REGION", "value": "<REGION>" }
+      ],
+      "secrets": [
+        { "name": "OPENAI_API_KEY",     "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/openai_api_key" },
+        { "name": "IRCTC_USERNAME",     "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/irctc_username" },
+        { "name": "IRCTC_PASSWORD",     "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/irctc_password" },
+        { "name": "TELEGRAM_BOT_TOKEN", "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/telegram_bot_token" },
+        { "name": "TELEGRAM_CHAT_ID",   "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/telegram_chat_id" },
+        { "name": "SMTP_HOST",          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/smtp_host" },
+        { "name": "SMTP_USER",          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/smtp_user" },
+        { "name": "SMTP_PASS",          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/smtp_pass" },
+        { "name": "NOTIFY_EMAIL",       "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/notify_email" },
+        { "name": "TWILIO_ACCOUNT_SID", "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/twilio_account_sid" },
+        { "name": "TWILIO_AUTH_TOKEN",  "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:tatkal/twilio_auth_token" }
+      ],
+      "mountPoints": [
+        {
+          "sourceVolume": "tatkal-data",
+          "containerPath": "/app/data",
+          "readOnly": false
+        },
+        {
+          "sourceVolume": "tatkal-logs",
+          "containerPath": "/app/logs",
+          "readOnly": false
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group":         "/ecs/tatkal-scheduler",
+          "awslogs-region":        "<REGION>",
+          "awslogs-stream-prefix": "ecs",
+          "awslogs-create-group":  "true"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "node -e 'process.exit(0)'"],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 15
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "name": "tatkal-data",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "<EFS_ID>",
+        "rootDirectory": "/",
+        "transitEncryption": "ENABLED",
+        "authorizationConfig": {
+          "accessPointId": "<EFS_AP_ID>",
+          "iam": "ENABLED"
+        }
+      }
+    },
+    {
+      "name": "tatkal-logs",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "<EFS_ID>",
+        "rootDirectory": "/",
+        "transitEncryption": "ENABLED",
+        "authorizationConfig": {
+          "accessPointId": "<EFS_AP_ID>",
+          "iam": "ENABLED"
+        }
+      }
+    }
+  ],
+  "tags": [
+    { "key": "Project", "value": "tatkal-agent" },
+    { "key": "ManagedBy", "value": "manual" }
+  ]
+}
